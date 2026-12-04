@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sketch Relay - 4-6 Player Game</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/peerjs@1.5.3/dist/peerjs.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  body{font-family:'Nunito',sans-serif}
+  .fredoka{font-family:'Fredoka',sans-serif}
+  canvas{touch-action:none}
+</style>
+</head>
+<body class="bg-[#FFF7ED] min-h-screen text-zinc-900">
+<!-- HEADER -->
+<header class="max-w-5xl mx-auto p-4 flex justify-between items-center">
+  <div class="flex items-center gap-2">
+    <div class="w-10 h-10 bg-black text-white rounded-xl flex items-center justify-center text-xl">🎨</div>
+    <h1 class="fredoka text-2xl font-bold">Sketch Relay</h1>
+  </div>
+  <span class="bg-white border-2 border-black px-3 py-1 rounded-full text-xs font-extrabold">4-6 PLAYERS • ONLINE + HOTSPOT</span>
+</header>
+
+<main class="max-w-5xl mx-auto p-4">
+  <!-- MODE SELECTOR -->
+  <div id="screen-setup" class="bg-white border-[3px] border-black rounded-[2rem] p-6 md:p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+    <div class="text-center mb-6">
+      <h2 class="fredoka text-3xl md:text-4xl font-bold">How do you want to play?</h2>
+      <p class="opacity-60 mt-2">Gartic Phone style - Write → Draw → Guess → Repeat</p>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4 mb-6">
+      <button onclick="setMode('offline')" id="btn-offline" class="border-[3px] border-black rounded-2xl p-5 text-left bg-[#FFD93D] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+        <div class="text-2xl">📱 Pass & Play</div>
+        <div class="font-bold">Offline / Hotspot - 1 Phone</div>
+        <div class="text-sm opacity-70">Best for Github Pages + No Internet. Pass the phone around. Works 100% offline.</div>
+        <div class="mt-2 text-xs bg-black text-white inline-block px-2 py-1 rounded-full">RECOMMENDED FOR GITHUB</div>
+      </button>
+      <button onclick="setMode('online')" id="btn-online" class="border-[3px] border-black rounded-2xl p-5 text-left bg-white">
+        <div class="text-2xl">📡 Multi-Device P2P</div>
+        <div class="font-bold">Online / Hotspot - Many Phones</div>
+        <div class="text-sm opacity-70">Each player on own phone via Hotspot or Internet. No server needed (PeerJS).</div>
+        <div class="mt-2 text-xs bg-black text-white inline-block px-2 py-1 rounded-full">BETA</div>
+      </button>
+    </div>
+
+    <!-- OFFLINE SETUP -->
+    <div id="offline-setup">
+      <div class="flex gap-2 items-center mb-3">
+        <label class="font-extrabold">Players:</label>
+        <select id="playerCount" onchange="renderNameInputs()" class="border-2 border-black rounded-full px-4 py-2 font-bold">
+          <option value="4">4 Players</option>
+          <option value="5">5 Players</option>
+          <option value="6" selected>6 Players</option>
+        </select>
+      </div>
+      <div id="nameInputs" class="grid md:grid-cols-2 gap-3 mb-4"></div>
+      <button onclick="startOffline()" class="w-full bg-black text-white fredoka text-xl py-4 rounded-2xl border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition">Start Relay →</button>
+      <p class="text-center text-xs opacity-50 mt-3">Tip: For Hotspot offline, one player turns on Hotspot, others connect, then open this same Github Page link. Or just pass one phone.</p>
+    </div>
+
+    <!-- ONLINE SETUP -->
+    <div id="online-setup" class="hidden">
+      <input id="myName" placeholder="Your Name" class="w-full border-2 border-black rounded-xl px-4 py-3 font-bold mb-3">
+      <div class="grid md:grid-cols-2 gap-3">
+        <button onclick="createRoom()" class="bg-[#FF6B6B] border-2 border-black rounded-xl py-3 font-extrabold">Create Room</button>
+        <div class="flex gap-2">
+          <input id="roomCodeInput" placeholder="CODE" class="flex-1 border-2 border-black rounded-xl px-3 py-3 font-bold uppercase text-center">
+          <button onclick="joinRoom()" class="bg-black text-white px-6 rounded-xl font-bold">Join</button>
+        </div>
+      </div>
+      <div id="lobby" class="hidden mt-4 bg-zinc-100 border-2 border-black rounded-xl p-4">
+        <div class="font-extrabold">Room Code: <span id="roomCodeDisplay" class="text-2xl bg-yellow-300 px-2 rounded"></span> <button onclick="copyCode()" class="text-xs underline">Copy</button></div>
+        <div id="lobbyPlayers" class="flex flex-wrap gap-2 mt-2"></div>
+        <button id="hostStartBtn" onclick="hostStart()" class="hidden mt-3 w-full bg-black text-white py-2 rounded-xl">Start Game (Host Only)</button>
+        <p class="text-xs opacity-60 mt-2">Share the code. All players must be on same Hotspot or Internet.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- PASS SCREEN -->
+  <div id="screen-pass" class="hidden text-center bg-white border-[3px] border-black rounded-[2rem] p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+    <div class="text-6xl mb-4">🫣</div>
+    <h2 class="fredoka text-3xl font-bold" id="pass-title">Pass to Next Player</h2>
+    <p class="opacity-60 mt-2" id="pass-desc">Hide the screen from others!</p>
+    <div class="bg-yellow-100 border-2 border-black rounded-xl p-4 mt-4">
+      <div class="text-sm opacity-60">NEXT UP</div>
+      <div id="pass-player" class="fredoka text-3xl font-bold">Player 2</div>
+    </div>
+    <button onclick="showTask()" class="mt-6 bg-black text-white px-10 py-4 rounded-full fredoka text-xl">I'm Ready →</button>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="screen-game" class="hidden bg-white border-[3px] border-black rounded-[2rem] p-4 md:p-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+    <div class="flex justify-between items-center mb-3">
+      <div class="bg-black text-white px-4 py-1 rounded-full font-bold text-sm" id="turn-info">Chain 1/6 • Turn 2/6</div>
+      <div class="flex items-center gap-2">
+        <span class="text-sm font-bold" id="timer">60s</span>
+        <div class="w-24 h-3 bg-zinc-200 rounded-full overflow-hidden border border-black"><div id="timerBar" class="h-full bg-red-500" style="width:100%"></div></div>
+      </div>
+    </div>
+    
+    <div class="bg-[#FFF7ED] border-2 border-black rounded-2xl p-4 text-center mb-4">
+      <div class="text-xs font-extrabold opacity-60 tracking-widest" id="prompt-label">YOU HAVE TO DRAW</div>
+      <div id="prompt-text" class="fredoka text-2xl font-bold mt-1">A monkey riding a bike on Mars</div>
+    </div>
+
+    <!-- DRAW UI -->
+    <div id="draw-ui">
+      <div class="flex flex-wrap gap-2 justify-center mb-3">
+        <div class="flex gap-1 bg-zinc-100 border-2 border-black rounded-full p-1">
+          <button onclick="setColor('#000000')" class="w-8 h-8 rounded-full bg-black border-2 border-black"></button>
+          <button onclick="setColor('#FF6B6B')" class="w-8 h-8 rounded-full bg-[#FF6B6B]"></button>
+          <button onclick="setColor('#4ECDC4')" class="w-8 h-8 rounded-full bg-[#4ECDC4]"></button>
+          <button onclick="setColor('#FFD93D')" class="w-8 h-8 rounded-full bg-[#FFD93D]"></button>
+          <button onclick="setColor('#A78BFA')" class="w-8 h-8 rounded-full bg-[#A78BFA]"></button>
+          <button onclick="setColor('#ffffff')" class="w-8 h-8 rounded-full bg-white border-2 border-black flex items-center justify-center text-xs">🧹</button>
+        </div>
+        <button onclick="clearCanvas()" class="border-2 border-black rounded-full px-4 font-bold bg-white">Clear</button>
+        <button onclick="undo()" class="border-2 border-black rounded-full px-4 font-bold bg-white">Undo</button>
+      </div>
+      <div class="flex justify-center">
+        <canvas id="canvas" width="700" height="380" class="bg-white border-[3px] border-black rounded-2xl w-full max-w-[700px] cursor-crosshair"></canvas>
+      </div>
+      <button onclick="submitDraw()" class="w-full mt-4 bg-[#6C5CE7] text-white fredoka text-xl py-3 rounded-xl border-2 border-black">Done Drawing ✓</button>
+    </div>
+
+    <!-- GUESS UI -->
+    <div id="guess-ui" class="hidden">
+      <img id="guess-img" class="mx-auto border-[3px] border-black rounded-2xl max-w-full max-h-[380px] bg-white">
+      <input id="guess-input" placeholder="What is this? Type your guess..." class="w-full mt-4 border-[3px] border-black rounded-xl px-4 py-4 text-lg font-bold text-center">
+      <button onclick="submitGuess()" class="w-full mt-3 bg-black text-white fredoka text-xl py-3 rounded-xl">Submit Guess ✓</button>
+    </div>
+
+    <!-- SENTENCE UI -->
+    <div id="sentence-ui" class="hidden">
+      <input id="sentence-input" placeholder="Ex: Cat DJing at a party" class="w-full border-[3px] border-black rounded-xl px-4 py-4 text-lg font-bold text-center" maxlength="60">
+      <p class="text-center text-xs opacity-50 mt-2">Make it funny & weird for best results!</p>
+      <button onclick="submitSentence()" class="w-full mt-3 bg-black text-white fredoka text-xl py-3 rounded-xl">Submit Sentence ✓</button>
+    </div>
+  </div>
+
+  <!-- GALLERY -->
+  <div id="screen-gallery" class="hidden">
+    <h2 class="fredoka text-4xl font-bold text-center">The Reveal! 🎉</h2>
+    <p class="text-center opacity-60 mb-6">See how your sentence changed!</p>
+    <div id="gallery" class="grid gap-6"></div>
+    <button onclick="location.reload()" class="mx-auto block mt-8 bg-black text-white px-10 py-3 rounded-full font-bold">Play Again</button>
+  </div>
+</main>
+
+<script>
+// ---------- STATE ----------
+let mode='offline';
+let players=[], chains=[], queue=[], turnIndex=0, sentencePhase=true;
+let sentenceInputs=[], currentPeer=null, isHost=false, roomCode='', connections={}, myName='';
+let timerInterval, timeLeft=60;
+let history=[];
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+ctx.lineCap='round'; ctx.lineJoin='round'; ctx.lineWidth=4; ctx.strokeStyle='#000';
+
+// Canvas setup for mobile
+function resizeCanvas(){ /* keep fixed for simplicity */ }
+let drawing=false, lastX=0,lastY=0;
+function getPos(e){
+  const rect=canvas.getBoundingClientRect();
+  const x=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;
+  const y=(e.touches?e.touches[0].clientY:e.clientY)-rect.top;
+  return {x:x*(canvas.width/rect.width), y:y*(canvas.height/rect.height)};
+}
+canvas.addEventListener('mousedown', e=>{drawing=true; const p=getPos(e); lastX=p.x;lastY=p.y; saveHistory();});
+canvas.addEventListener('mousemove', e=>{
+  if(!drawing) return;
+  const p=getPos(e); ctx.beginPath(); ctx.moveTo(lastX,lastY); ctx.lineTo(p.x,p.y); ctx.stroke(); lastX=p.x;lastY=p.y;
+});
+canvas.addEventListener('mouseup', ()=>drawing=false);
+canvas.addEventListener('mouseleave', ()=>drawing=false);
+canvas.addEventListener('touchstart', e=>{drawing=true; const p=getPos(e); lastX=p.x;lastY=p.y; saveHistory(); e.preventDefault();},{passive:false});
+canvas.addEventListener('touchmove', e=>{
+  if(!drawing) return;
+  const p=getPos(e); ctx.beginPath(); ctx.moveTo(lastX,lastY); ctx.lineTo(p.x,p.y); ctx.stroke(); lastX=p.x;lastY=p.y; e.preventDefault();
+},{passive:false});
+canvas.addEventListener('touchend', ()=>drawing=false);
+function setColor(c){ctx.strokeStyle=c; ctx.lineWidth=c=='#ffffff'?18:4;}
+function clearCanvas(){ctx.clearRect(0,0,canvas.width,canvas.height); saveHistory();}
+function saveHistory(){history.push(canvas.toDataURL()); if(history.length>20) history.shift();}
+function undo(){ if(history.length>0){ let img=new Image(); img.src=history.pop(); img.onload=()=>{ctx.clearRect(0,0,canvas.width,canvas.height); ctx.drawImage(img,0,0);} } else clearCanvas(); }
+
+// ---------- UI HELPERS ----------
+function setMode(m){
+  mode=m;
+  document.getElementById('btn-offline').className=m=='offline'?"border-[3px] border-black rounded-2xl p-5 text-left bg-[#FFD93D] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]":"border-[3px] border-black rounded-2xl p-5 text-left bg-white";
+  document.getElementById('btn-online').className=m=='online'?"border-[3px] border-black rounded-2xl p-5 text-left bg-[#FFD93D] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]":"border-[3px] border-black rounded-2xl p-5 text-left bg-white";
+  document.getElementById('offline-setup').classList.toggle('hidden', m!='offline');
+  document.getElementById('online-setup').classList.toggle('hidden', m!='online');
+}
+function renderNameInputs(){
+  const n=parseInt(document.getElementById('playerCount').value);
+  const c=document.getElementById('nameInputs'); c.innerHTML='';
+  for(let i=0;i<n;i++) c.innerHTML+=`<input id="p${i}" placeholder="Player ${i+1} Name" class="border-2 border-black rounded-xl px-4 py-3 font-bold" value="Player ${i+1}">`;
+}
+renderNameInputs();
+
+function showScreen(id){
+  ['screen-setup','screen-pass','screen-game','screen-gallery'].forEach(s=>document.getElementById(s).classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+}
+
+// ---------- OFFLINE LOGIC ----------
+function startOffline(){
+  const n=parseInt(document.getElementById('playerCount').value);
+  players=[]; for(let i=0;i<n;i++) players.push(document.getElementById(`p${i}`).value || `Player ${i+1}`);
+  chains=players.map((p,i)=>({id:i, steps:[]})); // steps will be filled
+  queue=[]; turnIndex=0; sentencePhase=true; sentenceInputs=new Array(n).fill('');
+  // Build queue for sentence phase first
+  showPassScreen(0, 'sentence');
+}
+
+function showPassScreen(playerIdx, type){
+  showScreen('screen-pass');
+  document.getElementById('pass-player').innerText=players[playerIdx];
+  if(type=='sentence'){
+    document.getElementById('pass-title').innerText='Secret Sentence';
+    document.getElementById('pass-desc').innerText=`${players[playerIdx]}, no one should see your sentence!`;
+  } else if(type=='draw'){
+    document.getElementById('pass-title').innerText='Your Turn to DRAW';
+    document.getElementById('pass-desc').innerText=`Pass the phone to ${players[playerIdx]}`;
+  } else {
+    document.getElementById('pass-title').innerText='Your Turn to GUESS';
+    document.getElementById('pass-desc').innerText=`Pass the phone to ${players[playerIdx]}`;
+  }
+  window.nextAction={playerIdx, type};
+}
+
+function showTask(){
+  const {playerIdx, type, chainId, prompt} = window.nextAction;
+  showScreen('screen-game');
+  startTimer();
+  document.getElementById('turn-info').innerText = sentencePhase? `Secret Sentence ${playerIdx+1}/${players.length}` : `Chain ${chainId+1}/${players.length} • Step ${chains[chainId].steps.length+1}/${players.length}`;
+  
+  document.getElementById('draw-ui').classList.add('hidden');
+  document.getElementById('guess-ui').classList.add('hidden');
+  document.getElementById('sentence-ui').classList.add('hidden');
+
+  if(type=='sentence'){
+    document.getElementById('sentence-ui').classList.remove('hidden');
+    document.getElementById('prompt-label').innerText='WRITE A FUNNY SENTENCE';
+    document.getElementById('prompt-text').innerText='Be creative! Others will draw this.';
+    document.getElementById('sentence-input').value=''; document.getElementById('sentence-input').focus();
+  } else if(type=='draw'){
+    document.getElementById('draw-ui').classList.remove('hidden');
+    document.getElementById('prompt-label').innerText= prompt.type=='sentence'?'DRAW THIS SENTENCE':'DRAW THIS GUESS';
+    document.getElementById('prompt-text').innerText= prompt.content;
+    clearCanvas();
+  } else {
+    document.getElementById('guess-ui').classList.remove('hidden');
+    document.getElementById('prompt-label').innerText='GUESS WHAT THIS IS';
+    document.getElementById('prompt-text').innerText='What do you think this drawing is?';
+    document.getElementById('guess-img').src=prompt.content;
+    document.getElementById('guess-input').value='';
+  }
+}
+
+function startTimer(){
+  clearInterval(timerInterval); timeLeft=60;
+  document.getElementById('timer').innerText='60s';
+  document.getElementById('timerBar').style.width='100%';
+  timerInterval=setInterval(()=>{
+    timeLeft--; document.getElementById('timer').innerText=timeLeft+'s';
+    document.getElementById('timerBar').style.width=(timeLeft/60*100)+'%';
+    if(timeLeft<=0) clearInterval(timerInterval);
+  },1000);
+}
+function stopTimer(){clearInterval(timerInterval);}
+
+function submitSentence(){
+  const val=document.getElementById('sentence-input').value.trim();
+  if(!val) return alert('Write something!');
+  const pIdx=window.nextAction.playerIdx;
+  sentenceInputs[pIdx]=val;
+  // save to chain
+  chains[pIdx].steps.push({type:'sentence', content:val, author:players[pIdx]});
+  stopTimer();
+  // next sentence?
+  let next = sentenceInputs.findIndex(s=>s=='');
+  if(next!==-1){ showPassScreen(next,'sentence'); }
+  else {
+    // build queue for remaining steps
+    buildQueue();
+    nextTurn();
+  }
+}
+function buildQueue(){
+  queue=[];
+  for(let round=1; round<players.length; round++){
+    for(let chainId=0; chainId<players.length; chainId++){
+      let playerIdx=(chainId+round)%players.length;
+      let prev = chains[chainId].steps[chains[chainId].steps.length-1];
+      // determine task type by last step type
+      let task = prev.type=='sentence' || prev.type=='guess' ? 'draw' : 'guess';
+      // Actually alternate: sentence->draw->guess->draw...
+      queue.push({chainId, playerIdx, type:task});
+    }
+  }
+  // sort queue by playerIdx order to reduce passes? Keep round order for fun
+  sentencePhase=false; turnIndex=0;
+}
+function nextTurn(){
+  if(turnIndex >= queue.length){ showGallery(); return; }
+  let q=queue[turnIndex];
+  let prompt = chains[q.chainId].steps[chains[q.chainId].steps.length-1];
+  window.nextAction={playerIdx:q.playerIdx, type:q.type, chainId:q.chainId, prompt:prompt};
+  showPassScreen(q.playerIdx, q.type);
+}
+function submitDraw(){
+  stopTimer();
+  let data=canvas.toDataURL();
+  let q=queue[turnIndex];
+  chains[q.chainId].steps.push({type:'draw', content:data, author:players[q.playerIdx]});
+  turnIndex++; nextTurn();
+}
+function submitGuess(){
+  let val=document.getElementById('guess-input').value.trim();
+  if(!val) return alert('Guess something!');
+  stopTimer();
+  let q=queue[turnIndex];
+  chains[q.chainId].steps.push({type:'guess', content:val, author:players[q.playerIdx]});
+  turnIndex++; nextTurn();
+}
+
+function showGallery(){
+  showScreen('screen-gallery');
+  const g=document.getElementById('gallery'); g.innerHTML='';
+  chains.forEach((chain, idx)=>{
+    let html=`<div class="bg-white border-[3px] border-black rounded-[2rem] p-4 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
+      <div class="fredoka font-bold text-lg mb-3">Chain ${idx+1} • Started by ${chain.steps[0].author}</div>
+      <div class="grid md:grid-cols-${players.length} gap-3">`;
+    chain.steps.forEach(step=>{
+      if(step.type=='sentence' || step.type=='guess'){
+        html+=`<div class="border-2 border-black rounded-xl p-3 bg-yellow-50 flex flex-col justify-center text-center">
+          <div class="text-xs font-extrabold opacity-60">${step.type.toUpperCase()} by ${step.author}</div>
+          <div class="font-bold mt-1">"${step.content}"</div>
+        </div>`;
+      } else {
+        html+=`<div class="border-2 border-black rounded-xl overflow-hidden bg-white">
+          <div class="text-xs font-extrabold opacity-60 text-center py-1">DRAW by ${step.author}</div>
+          <img src="${step.content}" class="w-full">
+        </div>`;
+      }
+    });
+    html+=`</div></div>`;
+    g.innerHTML+=html;
+  });
+}
+
+// ---------- ONLINE P2P ----------
+function createRoom(){
+  myName=document.getElementById('myName').value.trim() || 'Host';
+  roomCode=Math.random().toString(36).substring(2,6).toUpperCase();
+  isHost=true;
+  currentPeer=new Peer('sketch-'+roomCode);
+  currentPeer.on('open', ()=>{
+    document.getElementById('lobby').classList.remove('hidden');
+    document.getElementById('roomCodeDisplay').innerText=roomCode;
+    players=[myName]; updateLobby();
+  });
+  currentPeer.on('connection', conn=>{
+    connections[conn.peer]=conn;
+    conn.on('data', handleData);
+    conn.on('open', ()=>{ conn.send({type:'players', players}); });
+  });
+}
+function joinRoom(){
+  myName=document.getElementById('myName').value.trim() || 'Player';
+  roomCode=document.getElementById('roomCodeInput').value.trim().toUpperCase();
+  if(!roomCode) return alert('Enter code');
+  currentPeer=new Peer();
+  currentPeer.on('open', ()=>{
+    const conn=currentPeer.connect('sketch-'+roomCode);
+    conn.on('open', ()=>{
+      conn.send({type:'join', name:myName});
+      document.getElementById('lobby').classList.remove('hidden');
+      document.getElementById('roomCodeDisplay').innerText=roomCode;
+      document.getElementById('hostStartBtn').style.display='none';
+    });
+    conn.on('data', handleDataOnlineClient);
+    connections['host']=conn;
+  });
+}
+function handleData(data){
+  if(data.type=='join'){
+    players.push(data.name);
+    updateLobby(); broadcast({type:'players', players});
+    if(players.length>=4) document.getElementById('hostStartBtn').classList.remove('hidden');
+  }
+}
+function handleDataOnlineClient(data){
+  if(data.type=='players'){ players=data.players; updateLobby(); }
+  if(data.type=='start'){ alert('Host started! Multi-device drawing sync is in BETA - for now use Pass & Play on host phone.');}
+}
+function updateLobby(){
+  document.getElementById('lobbyPlayers').innerHTML=players.map(p=>`<span class="bg-black text-white px-3 py-1 rounded-full text-sm">${p}</span>`).join('');
+  if(isHost && players.length>=4) document.getElementById('hostStartBtn').classList.remove('hidden');
+}
+function broadcast(msg){ Object.values(connections).forEach(c=>c.send(msg)); }
+function hostStart(){
+  if(players.length<4) return alert('Need 4-6 players');
+  broadcast({type:'start'}); 
+  // start offline flow on host as master
+  chains=players.map((p,i)=>({id:i, steps:[]})); 
+  queue=[]; turnIndex=0; sentencePhase=true; sentenceInputs=new Array(players.length).fill('');
+  showPassScreen(0,'sentence');
+}
+function copyCode(){ navigator.clipboard.writeText(roomCode); alert('Copied: '+roomCode);}
+</script>
+</body>
+</html>
